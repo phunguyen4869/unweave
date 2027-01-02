@@ -23,6 +23,20 @@ Unweave packages Sound Razor into a native Windows application with an enhanced,
 - **Playback Speed Control** - Slow down tracks without pitch change for learning
 - **Project Management** - Organize all your separated tracks in one place
 
+## DeFormer (non-commercial use only)
+
+In custom separation, choose **DeFormer-S** or **DeFormer-M** instead of automatic selection. The first run downloads the selected checkpoint into the model cache. Inference runs locally on CUDA or CPU, not Apple MPS. Automatic selection still uses the existing models.
+
+To separate just vocals and both guitar families from the CLI:
+
+```bash
+python -m unweave separate --file song.wav --model deformer-s --stems vocals ac_guitar e_guitar
+```
+
+Use `--model deformer-m` for the larger model. Omit `--stems` to get all 12: `drums`, `bass`, `vocals`, `piano`, `ac_guitar`, `e_guitar`, `wind`, `pitched_perc`, `keys`, `sitar`, `sfx`, `strings`. Acoustic/electric is not a lead/rhythm split; use the existing guitar workflow for that.
+
+[DeFormer](https://github.com/facebookresearch/DeFormer) by Or Tal and Yossi Adi (Meta), via [openmirlab/deformer-infer](https://github.com/openmirlab/deformer-infer). DeFormer code and weights are licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), not Unweave's license.
+
 ## Installation
 
 ### For Users (Recommended)

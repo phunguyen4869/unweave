@@ -25,7 +25,7 @@ from ..setup_env import (FFMPEG_SIZE_MB, RUNTIME_SIZE_MB, SEPARATION_SIZE_MB, VC
                          YOUTUBE_SIZE_MB, ffmpeg_ok, runtime_ok, separation_ok, vcruntime_ok,
                          youtube_ok, run_setup, torch_has_cuda)
 from ..fsutil import dir_bytes, is_link_like
-from .plans import plan_stems, selection_stems, validate_group
+from .plans import deformer_plan, plan_stems, validate_group
 from .progress import YTDLP_PROGRESS, clock_seconds, track_progress
 
 APP_VERSION = app_version()
@@ -268,10 +268,15 @@ class JobQueueMixin:
             self._job_done.set()
 
     def start(self, identifier: str, preset: str, stems=None, *, group=None,
-              split_leaves=False, guitar_split=False, trim=None):
+              split_leaves=False, guitar_split=False, trim=None, model=None):
         with self.lock:
-            chosen_group = validate_group(group)
-            chosen = ['lead', 'rhythm'] if guitar_split else plan_stems(preset, stems, chosen_group)
+            if model is not None:
+                if split_leaves or guitar_split:
+                    raise ValueError('DeFormer does not support lead/rhythm splitting.')
+                chosen, chosen_group = deformer_plan(model, preset, stems, group)
+            else:
+                chosen_group = validate_group(group)
+                chosen = ['lead', 'rhythm'] if guitar_split else plan_stems(preset, stems, chosen_group)
             project = project_path(self.require_root(), identifier)
             info = describe_project(project)
             if not guitar_split and not info["original"]:
@@ -281,7 +286,7 @@ class JobQueueMixin:
             if split_leaves and guitar_split:
                 raise ValueError("A split-only job cannot also split the guitar.")
             return self._enqueue_separation(identifier, preset, chosen, chosen_group,
-                                            split_leaves, guitar_split, info, project, trim)
+                                            split_leaves, guitar_split, info, project, trim, model)
 
     def _start_trim(self, project, info, guitar_split, trim):
         if trim is None:
@@ -303,20 +308,26 @@ class JobQueueMixin:
         return project / 'stems' / guitar
 
     def _enqueue_separation(self, identifier, preset, chosen, chosen_group, split_leaves,
-                            guitar_split, info, project, trim):
+                            guitar_split, info, project, trim, model):
         if guitar_split:
             self._validate_split_job(project, info)
         saved_trim = self._start_trim(project, info, guitar_split, trim)
-        disk_need = self._separation_disk_need(project, info, guitar_split, split_leaves, saved_trim)
+        if model is not None:
+            # Normalized input, decoded stems, and scratch space for a grouped mix.
+            count = len(chosen) + len(chosen_group or [])
+            pcm = self._seconds(project, info, False, saved_trim) * PCM_BYTES_PER_SECOND
+            disk_need = pcm * (1 + 2 * count + (4 if chosen_group else 0))
+        else:
+            disk_need = self._separation_disk_need(project, info, guitar_split, split_leaves, saved_trim)
         require_free_space(project, disk_need)
-        if not guitar_split:
+        if not guitar_split and model is None:
             # The CLI normalizes the input to a 16-bit WAV in the system temp folder.
             require_free_space(Path(tempfile.gettempdir()), self._seconds(project, info, False, saved_trim)
                                * PCM_BYTES_PER_SECOND)
         job = {"id": uuid.uuid4().hex, "kind": "split-guitar" if guitar_split else "separate",
                "project": identifier, "status": "queued",
                "started": time.time(), "finished": None, "error": None,
-               "preset": preset, "stems": chosen, "group": chosen_group or [],
+               "preset": preset, "model": model, "stems": chosen, "group": chosen_group or [],
                "guitar_split": guitar_split, "split_leaves": bool(split_leaves),
                "trim": {"start": saved_trim[0], "end": saved_trim[1]} if saved_trim else None,
                "phase": "prepare", "progress": 0, "step_progress": 0, "eta": None,
@@ -555,6 +566,8 @@ class JobQueueMixin:
                     '--cache', str(self.cache), '--replace-source', *range_args]
         command = [*python, "-m", "unweave", "separate", "--file", str(project / original),
                    "--output", str(stage), "--cache", str(self.cache)]
+        if job.get('model'):
+            command += ['--model', job['model']]
         if group is not None:
             # An explicit plan may legitimately keep no stem of its own, so send
             # --stems unconditionally (nargs="*") to mean "own files = these".

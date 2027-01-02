@@ -9,7 +9,14 @@
               behaviour: grouping is destructive by construction
      dropped  not enabled at all; its audio is written nowhere
 */
-import {STEMS, DEFAULT_STEMS} from '../core/constants.js';
+import {STEMS, DEFAULT_STEMS, DEFORMER_MODELS, DEFORMER_STEMS} from '../core/constants.js';
+
+export function quickRequest(preset, model, selected) {
+  const deformer = preset === 'custom' && DEFORMER_MODELS.includes(model);
+  const options = deformer ? DEFORMER_STEMS : STEMS;
+  const stems = options.map(([id]) => id).filter(id => selected.includes(id));
+  return {preset, stems, ...(deformer ? {model} : {})};
+}
 
 export const STEM_ORDER = STEMS.map(([id]) => id);
 export const GROUP_STEM = 'other';

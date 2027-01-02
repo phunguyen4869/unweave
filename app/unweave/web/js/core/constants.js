@@ -4,10 +4,19 @@ export const ORIGINAL_COLOR = '#9aa3b2';
 // literal text, so labels stay in sync when the language is switched at runtime.
 export const STEMS = [['vocals', 'stem.vocals', '#ff8a3d'], ['drums', 'stem.drums', '#5ec8ff'], ['bass', 'stem.bass', '#b48cff'],
   ['guitar', 'stem.guitar', '#4fe0a8'], ['piano', 'stem.piano', '#ffd166'], ['other', 'stem.other', '#ff6f91']];
-export const STEM_LABEL_KEYS = {vocals: 'stem.vocals', drums: 'stem.drums', bass: 'stem.bass', guitar: 'stem.guitar', piano: 'stem.piano', other: 'stem.other', instrumental: 'stem.instrumental', lead: 'stem.lead', rhythm: 'stem.rhythm'};
-// Split outputs: not model stems, so they live outside STEMS (the quick grid and
-// the request payload are built from STEMS alone).
+export const DEFORMER_MODELS = ['deformer-s', 'deformer-m'];
+export const DEFORMER_STEMS = [
+  ...['drums', 'bass', 'vocals', 'piano'].map(id => STEMS.find(([name]) => name === id)),
+  ['ac_guitar', 'stem.ac_guitar', '#4fe0a8'], ['e_guitar', 'stem.e_guitar', '#7ef0c6'],
+  ['wind', 'stem.wind', '#83deff'], ['pitched_perc', 'stem.pitched_perc', '#ffab85'],
+  ['keys', 'stem.keys', '#f29ad6'], ['sitar', 'stem.sitar', '#c8df72'],
+  ['sfx', 'stem.sfx', '#ff6f91'], ['strings', 'stem.strings', '#d9b6ff'],
+];
+// Split outputs are not model inputs.
 export const LEAVES = [['lead', 'stem.lead', '#4fe0a8'], ['rhythm', 'stem.rhythm', '#7ef0c6']];
+export const MIXER_STEMS = [...STEMS, ...DEFORMER_STEMS];
+export const STEM_LABEL_KEYS = Object.fromEntries(
+  [...MIXER_STEMS, ...LEAVES, ['instrumental', 'stem.instrumental']].map(([id, key]) => [id, key]));
 export const PLAN_META = Object.fromEntries(
   [...STEMS, ...LEAVES].map(([id, key, color]) => [id, {key, color}]));
 export const DEFAULT_STEMS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];

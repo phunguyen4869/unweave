@@ -180,7 +180,7 @@ export function renderSong() {
   // refresh never discards a plan the user is still editing.
   if (store.songPlanFor !== store.selected) {
     store.songPlanFor = store.selected;
-    loadPlan($('song-stems'), storedPlan(project));
+    loadPlan($('song-stems'), storedPlan(project), project.separation);
   }
   $('separate').disabled = !project.original || busyHere || !pickerValid($('song-stems'));
   $('separate').textContent = queueBusy() && !busyHere ? t('start.addToQueue') : hasStems ? t('song.separateAgain') : t('song.separateStemsButton');
@@ -224,10 +224,15 @@ $('separate').onclick = async () => {
     await nav.refresh();
   } catch (error) { notice(error.message, 'error'); renderSong(); }
 };
+async function revealFolder(target) {
+  try {
+    const result = await api(`${projectUrl(store.selected)}/reveal`, {root: store.state.root, target});
+    if (result.opened === false) notice(t('song.folderPath', {path: result.path}));
+  } catch (e) { notice(e.message, 'error'); }
+}
 $('reveal').onclick = () => {
-  const id = store.selected;
   acknowledgeStemsReady();
-  api(`${projectUrl(id)}/reveal`, {root: store.state.root, target: 'project'}).catch(e => notice(e.message, 'error'));
+  revealFolder('project');
 };
 $('stems-ready-dismiss').onclick = acknowledgeStemsReady;
 $('export-open').onclick = () => openExportDialog();
@@ -235,7 +240,7 @@ $('export-clipping').onchange = () => { $('export-warning').hidden = $('export-c
 $('export-done-reveal').onclick = () => {
   // Close first: a toast about a failed open would otherwise sit behind the modal.
   $('export-done-dialog').close();
-  api(`${projectUrl(store.selected)}/reveal`, {root: store.state.root, target: 'exports'}).catch(e => notice(e.message, 'error'));
+  revealFolder('exports');
 };
 $('export-form').onsubmit = async event => {
   event.preventDefault();

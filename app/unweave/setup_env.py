@@ -192,7 +192,8 @@ def torch_ok() -> bool:
 def separation_ok() -> bool:
     # audio_separator can appear installed while torch is only half extracted;
     # the module check alone made that look like a healthy setup.
-    return importlib.util.find_spec("audio_separator") is not None and torch_ok()
+    return all(importlib.util.find_spec(name) is not None
+               for name in ("audio_separator", "deformer_infer", "torchaudio")) and torch_ok()
 
 
 # Floor matching pyproject youtube extra. Older builds hit YouTube HTTP 400
@@ -253,7 +254,8 @@ def probe_separation() -> str:
     """Actually import the engine once after install; a missing DLL only shows up
     at import time, not from a files-only check."""
     try:
-        result = subprocess.run([sys.executable, "-c", "import torch, audio_separator"],
+        probe = "import torch, torchaudio, audio_separator, deformer_infer"
+        result = subprocess.run([sys.executable, "-c", probe],
                                 capture_output=True, text=True, errors="replace", timeout=180)
     except (OSError, subprocess.TimeoutExpired) as error:
         return str(error)
@@ -781,7 +783,8 @@ def run_setup(library, stages: list[str], *, repair: bool = False) -> None:
             requirements = stage_requirements("separation")
             # A partial package can still expose audio_separator; force pip to replace
             # zeroed/interrupted files rather than saying "already satisfied".
-            force = repair or importlib.util.find_spec("audio_separator") is not None
+            # An upgrade missing DeFormer alone should keep working PyTorch wheels.
+            force = repair or (importlib.util.find_spec("audio_separator") is not None and not torch_ok())
             if force:
                 _log(library, "Repairing the separation engine…" if repair
                      else "Repairing an incomplete separation engine install…")

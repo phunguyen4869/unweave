@@ -5,6 +5,7 @@ import importlib.util
 import logging
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,12 +18,16 @@ from ..tools import MISSING_FFMPEG, ensure_ffmpeg_on_path, cpu_threads
 
 DEFAULT_MODEL = "htdemucs_6s.yaml"
 VOCAL_MODEL = "UVR_MDXNET_KARA_2.onnx"
+DEFORMER_MODELS = {"deformer-s": "s", "deformer-m": "m"}
+DEFORMER_STEMS = ("drums", "bass", "vocals", "piano", "ac_guitar", "e_guitar",
+                  "wind", "pitched_perc", "keys", "sitar", "sfx", "strings")
 MODEL_STEMS = {
+    **dict.fromkeys(DEFORMER_MODELS, DEFORMER_STEMS),
     VOCAL_MODEL: ("vocals", "instrumental"),
     "htdemucs.yaml": ("vocals", "drums", "bass", "other"),
     DEFAULT_MODEL: ("vocals", "drums", "bass", "guitar", "piano", "other"),
 }
-STEM_CHOICES = ("vocals", "drums", "bass", "guitar", "piano", "other", "instrumental")
+STEM_CHOICES = tuple(dict.fromkeys((*MODEL_STEMS[DEFAULT_MODEL], "instrumental", *DEFORMER_STEMS)))
 # Produced by the guitar split, not by a separation model.
 LEAF_STEMS = ("lead", "rhythm")
 
@@ -208,14 +213,55 @@ def output_directory(source: str, output: Path | None, youtube: bool = False) ->
     return directory
 
 
-def require_runtime(youtube: bool) -> None:
+def require_runtime(youtube: bool, model: str = DEFAULT_MODEL) -> None:
     if not ensure_ffmpeg_on_path():
         raise RuntimeError(MISSING_FFMPEG)
-    if importlib.util.find_spec("audio_separator") is None:
+    if model in DEFORMER_MODELS:
+        if importlib.util.find_spec("deformer_infer") is None:
+            raise RuntimeError("Install deformer-infer to use DeFormer models.")
+    elif importlib.util.find_spec("audio_separator") is None:
         raise RuntimeError('Install separation support: pip install -e ".[separation]"')
     if youtube and importlib.util.find_spec("yt_dlp") is None:
         raise RuntimeError('YouTube support is not installed. Install it from the YouTube tab in the app '
                            '(or, from a dev checkout: pip install -e ".[youtube]").')
+
+
+def _run_deformer(model: str, normalized: Path, stage: Path, cache: Path, requested) -> dict[str, Path]:
+    print(f"Loading model {model}", file=sys.stderr, flush=True)
+    with contextlib.redirect_stdout(sys.stderr):
+        from deformer_infer import DeFormerSession
+
+        # Upstream selects CUDA when available, CPU otherwise. Entering the
+        # session downloads (if needed) and verifies the pinned checkpoint.
+        session = DeFormerSession(DEFORMER_MODELS[model], device="auto", cache_dir=cache / "deformer")
+        if not session.cache_info()["cached"]:
+            print(f"Downloading {model}", file=sys.stderr, flush=True)
+        with session:
+            print(f"Separating with {model} on {session.device}; model outputs: {', '.join(requested)}",
+                  file=sys.stderr, flush=True)
+            gain = 0.0
+            for _ in range(3):
+                try:
+                    result = session.separate_to_files(normalized, stage, stems=requested,
+                                                       fmt="flac24", gain_db=gain)
+                    break
+                except ValueError as error:
+                    match = re.search(r"use gain_db <= (-?[\d.]+)", str(error))
+                    if not match:
+                        raise
+                    # Integer FLAC refuses to clip. Retry in the loaded session at
+                    # the suggested attenuation, with a little headroom for rounding.
+                    gain = float(match.group(1)) - 0.01
+                    print(f"Attenuating stems by {gain:.2f} dB to fit FLAC", file=sys.stderr, flush=True)
+            else:
+                raise error
+
+    paths = {stem: stage / f"{stem}.flac" for stem in requested}
+    for stem, path in paths.items():
+        if (result.paths.get(stem) != path or path.is_symlink() or not path.is_file()
+                or path.stat().st_size <= 44):
+            raise RuntimeError(f"DeFormer did not produce a valid {stem}.flac.")
+    return paths
 
 
 def _run_demucs(model: str, normalized: Path, stage: Path, cache: Path) -> dict[str, Path]:
@@ -266,12 +312,15 @@ def _build_other(by_stem: dict[str, Path], grouped) -> Path | None:
 
 
 def _collect(by_stem: dict[str, Path], names, other: Path | None, folded=()) -> list[Path]:
-    missing = [name for name in names if name not in by_stem]
+    # The group has its own output, other.flac; it is not a model stem.
+    missing = [name for name in names if name != "other" and name not in by_stem]
     if missing:
         raise RuntimeError("Model did not produce requested stems: " + ", ".join(sorted(missing)))
-    paths = [by_stem[name] for name in names]
+    paths = [by_stem[name] for name in names if name != "other"]
     if other is not None and other not in paths:
         paths.append(other)
+    elif "other" in names and other is None and "other" in by_stem:
+        paths.append(by_stem["other"])
     # The model computes every stem it can; whatever the plan neither keeps nor
     # folds into other.flac is dropped here and never reaches the project folder.
     kept = {path.stem for path in paths} | set(folded)
@@ -288,6 +337,11 @@ def resolve_plan(model: str | None, own, grouped, split_guitar: bool):
     lists, so an empty group writes no `other.flac` at all. Only `--group` without
     `--stems` ("keep everything that is not folded") needs `other` added to the
     group, because there `other` is the destination rather than one more member."""
+    if model in DEFORMER_MODELS:
+        if split_guitar:
+            raise ValueError("DeFormer outputs ac_guitar and e_guitar, not a guitar for --split-guitar.")
+        if set(own or ()) & set(grouped or ()):
+            raise ValueError("Choose each stem for either --stems or --group, not both.")
     model = select_model(model, model_request(own, grouped, split_guitar))[0]
     grouped = legacy_group(model, own, grouped)
     if grouped is None:
@@ -316,7 +370,7 @@ def separate(source: str, output: Path | None = None, model: str | None = None,
     original = None if youtube else Path(source).expanduser().resolve()
     settings = output / "separation.json"
     validate_outputs(original, [output / f"{name}.flac" for name in names] + [settings])
-    require_runtime(youtube)
+    require_runtime(youtube, model)
     cache = cache.expanduser().resolve()
     cache.mkdir(parents=True, exist_ok=True)
     import torch
@@ -339,7 +393,11 @@ def separate(source: str, output: Path | None = None, model: str | None = None,
         # temp-dir copy (one fewer full stem-set write per job).
         with tempfile.TemporaryDirectory(prefix=".stems-", dir=output) as staged:
             stage = Path(staged)
-            by_stem = _run_demucs(model, normalized, stage, cache)
+            if model in DEFORMER_MODELS:
+                requested = model_request(own, grouped, False) or DEFORMER_STEMS
+                by_stem = _run_deformer(model, normalized, stage, cache, requested)
+            else:
+                by_stem = _run_demucs(model, normalized, stage, cache)
             split_settings = {}
             if split_guitar:
                 by_stem.update(_run_guitar_split(by_stem, stage, cache))
@@ -354,6 +412,8 @@ def separate(source: str, output: Path | None = None, model: str | None = None,
             destinations = [output / path.name for path in paths]
             validate_outputs(original, destinations + [settings])
             settings_value = {**split_settings, "stems": list(names), "group": list(grouped or ())}
+            if model in DEFORMER_MODELS:
+                settings_value["model"] = model
             if saved_trim is not None:
                 settings_value["trim"] = {"start": saved_trim[0], "end": saved_trim[1]}
             (stage / settings.name).write_text(json.dumps(settings_value, indent=2) + "\n", encoding="utf-8")

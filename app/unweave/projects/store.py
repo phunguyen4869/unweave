@@ -155,7 +155,9 @@ def describe_project(path: Path) -> dict:
     if split:
         labels.update({"guitar-target": split[0]["title"], "guitar-remainder": "Guitar remainder"})
     if stems_dir.is_dir() and not stems_dir.is_symlink():
-        order = {name: i for i, name in enumerate(("vocals", "guitar", "bass", "drums", "piano", "other", "instrumental", "lead", "rhythm"))}
+        order = {name: i for i, name in enumerate(("vocals", "guitar", "bass", "drums", "piano", "other",
+             "instrumental", "lead", "rhythm", "ac_guitar", "e_guitar", "wind", "pitched_perc",
+             "keys", "sitar", "sfx", "strings"))}
         order.update({f"guitar-target-{i}": 1 + i / (len(split) + 2) for i in range(1, len(split or []) + 1)})
         order["guitar-remainder"] = 1.99
         for p in sorted(stems_dir.iterdir(), key=lambda p: (order.get(p.stem, 99), p.name)):

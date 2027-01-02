@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from .audio.pipeline import DEFAULT_MODEL, LEAF_STEMS, STEM_CHOICES, separate, train
+from .audio.pipeline import DEFAULT_MODEL, DEFORMER_MODELS, LEAF_STEMS, STEM_CHOICES, separate, train
 from .audio.exports import FORMATS
 
 # `--stems`/`--group` also accept the guitar-split leaves, which the separation
@@ -23,7 +23,8 @@ def parser() -> argparse.ArgumentParser:
     source.add_argument("--youtube", help="HTTPS video URL for audio you may download/process")
     split.add_argument("--output", "--output-folder", type=Path,
                        help="Destination folder (created if needed). Default: input folder/filename without extension; YouTube: stems/track-<id>.")
-    split.add_argument("--model", help=f"Override automatic model selection (default: {DEFAULT_MODEL})")
+    split.add_argument("--model", help=f"Override automatic model selection (default: {DEFAULT_MODEL}); "
+                                       f"12-stem models: {', '.join(DEFORMER_MODELS)}")
     split.add_argument("--stems", nargs="*", choices=PLAN_CHOICES,
                        help="Stems that get their own file (lead/rhythm need --split-guitar). Pass it empty for a plan with no own files.")
     split.add_argument("--group", nargs="+", choices=PLAN_CHOICES,

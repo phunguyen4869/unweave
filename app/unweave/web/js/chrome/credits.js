@@ -8,6 +8,7 @@ export const CREDITS = [
     ['Sound Razor', 'pedromtcosta', 'MIT', 'https://github.com/pedromtcosta/sound-razor'],
   ]],
   ['about.models', [
+    ['DeFormer-S / DeFormer-M', 'OpenMIRLab', 'CC BY-NC 4.0', 'https://github.com/openmirlab/deformer-infer'],
     ['Demucs (htdemucs_6s)', 'Meta AI', 'MIT', 'https://github.com/facebookresearch/demucs'],
     ['UVR MDX-Net Karaoke 2', 'Ultimate Vocal Remover', 'MIT', 'https://github.com/Anjok07/ultimatevocalremovergui'],
     ['Lead/rhythm guitar', 'listra92 / noblebarkrr', null, 'https://huggingface.co/noblebarkrr/mvsepless_resources'],

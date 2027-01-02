@@ -31,7 +31,10 @@ dependencies = [
 separation = [
     "audio-separator>=0.24",
     "onnxruntime>=1.17",
-    "torch>=2.1",
+    "torch>=2.6",
+    "torchaudio>=2.6",
+    # v0.1.2, commit archive so embedded Windows installs need no Git.
+    "deformer-infer @ https://github.com/openmirlab/deformer-infer/archive/0f912f88e899e891ec1b766fb0cabcf0b45e2752.zip",
     "audioread>=3.0",
 ]
 guitars = [

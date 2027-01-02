@@ -38,7 +38,7 @@ def register(router, library):
             data = req.json_body()
             library.require_matching_root(data.get("root"))
             return library.start(id, data.get("preset", "vocals"), data.get("stems"),
-                                 group=data.get("group"),
+                                 group=data.get("group"), model=data.get("model"),
                                  split_leaves=bool(data.get("split")),
                                  trim=data.get("trim"))
 
@@ -74,7 +74,10 @@ def register(router, library):
             if os.name == "nt":
                 os.startfile(target)
             else:
-                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(target)])
+                try:
+                    subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(target)])
+                except FileNotFoundError:
+                    return {"opened": False, "path": str(target)}
             return {"ok": True}
 
     @router.post("/api/projects/{id}/delete")

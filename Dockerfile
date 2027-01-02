@@ -38,7 +38,7 @@ EOF
 # Python 3.12 and builds a C extension from source.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc libc6-dev \
-    && pip install --index-url "$TORCH_INDEX_URL" torch \
+    && pip install --index-url "$TORCH_INDEX_URL" 'torch>=2.6' 'torchaudio>=2.6' \
     && pip install -r /tmp/requirements.txt \
     && apt-get purge -y --auto-remove gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/* /tmp/requirements.txt

@@ -1,4 +1,4 @@
-import {colors, ORIGINAL_COLOR, STEMS, ORIGINAL_FILE} from '../core/constants.js';
+import {colors, ORIGINAL_COLOR, MIXER_STEMS, ORIGINAL_FILE} from '../core/constants.js';
 import {$, el, token, time, notice, jobPending, projectJob, projectUrl, stemLabel} from '../core/core.js';
 import {store} from '../core/store.js';
 import {StemPlayer} from './player.js';
@@ -197,7 +197,7 @@ export function renderTracks() {
   for (const [index, track] of player.tracks.entries()) {
     const isOriginal = track.file === ORIGINAL_FILE;
     const stemName = track.file.replace(/\.(flac|wav)$/i, '');  // FLAC since 1.2.1; older projects keep WAV
-    const color = isOriginal ? ORIGINAL_COLOR : (STEMS.find(([value]) => value === stemName)?.[2] || colors[index % colors.length]);
+    const color = isOriginal ? ORIGINAL_COLOR : (MIXER_STEMS.find(([value]) => value === stemName)?.[2] || colors[index % colors.length]);
     const row = el('div', isOriginal ? 'track track-original' : 'track'); row.style.setProperty('--track-color', color);
     const label = el('div'); label.append(el('div', 'track-name', track.name[0].toUpperCase() + track.name.slice(1)),
       el('div', 'track-detail', `${track.buffer.numberOfChannels === 1 ? 'MONO' : 'STEREO'} · ${time(track.buffer.duration)}`));
